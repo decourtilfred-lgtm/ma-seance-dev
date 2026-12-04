@@ -1,0 +1,16 @@
+{
+  "name": "Ma séance DEV",
+  "short_name": "Séance DEV",
+  "description": "Des séances de sport sur mesure : ton objectif, ton temps, ton matériel.",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#EDF0F3",
+  "theme_color": "#2440F0",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
