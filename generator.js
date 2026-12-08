@@ -288,7 +288,7 @@ globalThis.SPORT = globalThis.SPORT || {};
   }
 
   // À augmenter à chaque changement de la construction des séances : les programmes déjà créés sont alors reconstruits (séances faites conservées).
-  const GEN_VERSION = 2;
+  const GEN_VERSION = 3; // 3 : nouveaux exercices (matériel, machines) -> programmes reconstruits, séances faites gardées
 
   function buildPlan(profile, todayISO) {
     const p = Object.assign({ level: 1, perWeek: 3, minutes: 15, maxWork: 30, equip: [], limits: [], goal: 'fit', noCardio: 0 }, profile);
