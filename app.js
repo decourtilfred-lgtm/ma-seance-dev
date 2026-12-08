@@ -248,6 +248,7 @@
       <div class="block"><h3>Retour au calme</h3><ul class="plain">${m.cool.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>
       <div class="grow"></div>
       <button class="btn" data-act="run" data-id="${s.id}">${done ? 'Refaire la séance' : 'Lancer la séance'}</button>
+      <button class="link" data-act="resume" data-id="${s.id}">Reprendre à un exercice</button>
     </section>`;
   }
 
@@ -319,18 +320,75 @@
     return null;
   }
 
-  function startRun(id) {
+  function startRun(id, from) {
     const s = findSession(id);
     ensureAudio();
     R = { id, steps: s.steps, i: -1, paused: false, remaining: 0, endAt: 0, timer: null, last: -1 };
     view = { n: 'run', id };
     keepAwake();
     render();
-    goStep(0);
+    goStep(from || 0);
     R.timer = setInterval(tick, 100);
   }
 
+  /* Reprendre une séance interrompue : on choisit l'exercice où repartir. */
+  function openResume(id) {
+    const s = findSession(id);
+    if (!s) return;
+    const d = document.createElement('div');
+    d.className = 'dlg';
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-label', 'Reprendre la séance');
+    let items = '';
+    s.steps.forEach((st, i) => {
+      if (!st.id) return;
+      const lab = (st.t === 'work' ? `Tour ${st.r} · ` : st.t === 'warm' ? 'Échauffement · ' : 'Retour au calme · ') + st.n;
+      items += `<button class="btn ghost" style="text-align:left;height:auto;min-height:48px;padding:10px 14px;line-height:1.25;flex:none" data-i="${i}">${esc(lab)}</button>`;
+    });
+    d.innerHTML = `<div class="dlg-box" style="max-height:85vh;overflow:auto"><p>Reprendre où ?</p>${items}<button class="btn ghost" data-i="x">Annuler</button></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      d.remove();
+      if (b.dataset.i !== 'x') startRun(id, +b.dataset.i);
+    });
+  }
+
+  /* Séance en cours gardée en mémoire : si la page se recharge (retour d'une vidéo, appli fermée), on reprend en pause. */
+  const RUNKEY = 'sport-DEV.run'; // DEV : séparé de la version publiée
+  function saveRun() {
+    try {
+      if (!R) return;
+      if (R.steps[R.i] && R.steps[R.i].t === 'end') { localStorage.removeItem(RUNKEY); return; }
+      const rem = R.paused ? R.remaining : Math.max(0, R.endAt - Date.now());
+      localStorage.setItem(RUNKEY, JSON.stringify({ id: R.id, i: R.i, rem, day: todayISO() }));
+    } catch (e) { /* ignore */ }
+  }
+  function resumeSaved() {
+    try {
+      const r = JSON.parse(localStorage.getItem(RUNKEY) || 'null');
+      if (!r || r.day !== todayISO() || !state.plan || R) return;
+      const s = findSession(r.id);
+      if (!s || state.done[s.id] || !s.steps[r.i]) return;
+      R = { id: r.id, steps: s.steps, i: r.i, paused: true, remaining: r.rem, endAt: Date.now() + r.rem, timer: null, last: -1 };
+      view = { n: 'run', id: r.id };
+      render();
+      paintStatic();
+      paintTime(Math.ceil(r.rem / 1000));
+      const st = s.steps[r.i];
+      const bar = document.getElementById('stepbar');
+      if (bar && st.s) bar.style.transform = `scaleX(${Math.max(0, r.rem / (st.s * 1000))})`;
+      R.timer = setInterval(tick, 100);
+    } catch (e) { /* ignore */ }
+  }
+  setInterval(saveRun, 2000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRun(); });
+  window.addEventListener('pagehide', saveRun);
+
   function stopRun() {
+    try { localStorage.removeItem(RUNKEY); } catch (e) { /* ignore */ }
     if (R && R.timer) clearInterval(R.timer);
     if (R) { R = null; }
     try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
@@ -447,7 +505,7 @@
     l.rel = 'noopener';
     l.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' exercice technique');
     l.textContent = '▶ Voir en vrai';
-    l.addEventListener('click', () => { if (R && !R.paused) togglePause(); });
+    l.addEventListener('click', () => { if (R && !R.paused) togglePause(); saveRun(); });
     box.appendChild(l);
   }
 
@@ -587,6 +645,7 @@
         askConfirm('Effacer ton programme et toutes tes séances ?', 'Effacer', () => { state = { done: {}, settings: state.settings }; save(); go({ n: 'welcome' }); });
         break;
       case 'run': startRun(el.dataset.id); break;
+      case 'resume': openResume(el.dataset.id); break;
       case 'pause': togglePause(); break;
       case 'fs': toggleFS(); break;
       case 'skip': if (R) goStep(R.i + 1); break;
@@ -640,6 +699,7 @@
   window.addEventListener('pagehide', pauseIfRunning);
 
   render();
+  resumeSaved();
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* hors ligne indisponible */ });
